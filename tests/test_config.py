@@ -14,12 +14,12 @@ class ConfigTest(unittest.TestCase):
         self.assertFalse(cfg.enabled)
         self.assertEqual(cfg.wifi_connections, [])
 
-    def test_existing_profile_survives_rename_and_save(self):
+    def test_existing_profile_survives_save(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
             path.write_text(json.dumps({
                 "wifi_device": "wifi1", "wired_device": "eth2",
-                "z_connections": ["Office", "Lab: WiFi"], "gateway": "192.0.2.1",
+                "wifi_connections": ["Office", "Lab: WiFi"], "gateway": "192.0.2.1",
                 "fakeip_cidr": "198.19.0.0/16", "domains": ["example.com"], "enabled": True,
             }))
             cfg = load(path)
@@ -27,7 +27,6 @@ class ConfigTest(unittest.TestCase):
             self.assertEqual(cfg.wifi_connections, ["Office", "Lab: WiFi"])
             self.assertTrue(cfg.enabled)
             save(cfg, path)
-            self.assertNotIn("z_connections", json.loads(path.read_text()))
             self.assertEqual(load(path), cfg)
 
     def test_unusable_file_is_rejected(self):

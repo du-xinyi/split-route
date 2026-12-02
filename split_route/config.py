@@ -77,8 +77,6 @@ def load(path: Path = CONFIG_PATH) -> Config:
         raise ConfigError("不是 UTF-8 文本") from None
     if not isinstance(data, dict):
         raise ConfigError("最外层应当是 JSON 对象")
-    if "z_connections" in data:
-        data.setdefault("wifi_connections", data.pop("z_connections"))
     defaults = asdict(Config())
     values = {k: v for k, v in data.items() if k in defaults}
     for key, value in values.items():
