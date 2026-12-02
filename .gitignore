@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+build/
+dist/
+
+# 个人网络排查记录，不公开
+docs/网络排查与分流路由记录.md

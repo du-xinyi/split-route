@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <!-- 分流路由：一条线分成两路，上面亮的一路是分流出口，下面淡的一路是默认出口。
+       split_route/theme.py 会把 #4c9cf6、#1f62cf、#a9cdfa 这三个颜色换掉，得到托盘上
+       “需要处理”（橙）和“未启用”（灰）两个状态的图标，改图时请保留这三个颜色。 -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4c9cf6"/>
+      <stop offset="1" stop-color="#1f62cf"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="27" fill="url(#bg)"/>
+  <rect x="9.25" y="9.25" width="109.5" height="109.5" rx="25.75" fill="none"
+        stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5"/>
+  <g fill="none" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <g stroke="#a9cdfa">
+      <path d="M46 64 C66 64 60 88 82 88 H94"/>
+      <path d="M83 76 L95 88 L83 100"/>
+    </g>
+    <g stroke="#ffffff">
+      <path d="M28 64 H46 C66 64 60 40 82 40 H94"/>
+      <path d="M83 28 L95 40 L83 52"/>
+    </g>
+  </g>
+</svg>
