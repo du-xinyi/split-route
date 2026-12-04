@@ -1,7 +1,7 @@
 """查询与修改网络状态：封装 nmcli / ip / resolvectl。
 
-所有修改都是运行时的（nmcli device modify / resolvectl），
-WiFi 重连或重启后失效，由界面的“自动保持”负责重新应用。
+所有修改都是运行时的（nmcli device modify），不需要管理员授权；
+网卡重连或重启后失效，由界面的“自动保持”负责重新应用。resolvectl 只用来查询。
 """
 
 import ipaddress
@@ -29,6 +29,9 @@ def _command_env() -> dict:
 
 _ENV = _command_env()
 _DOMAIN_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$")
+# 有线 DNS 的优先级要比 WiFi 高（数值更小）：同一个域名出现在多个连接上时，NM 只保留优先级最高的那个，
+# 这样兜底路由域 ~. 只留在有线上。WiFi 的列表域名比 ~. 更具体，不受优先级影响。
+WIRED_DNS_PRIORITY = 10
 _IPV4_RE = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
 
 
@@ -126,6 +129,11 @@ def build_dns_search(profile_search: list, domains: list) -> list:
     return out
 
 
+def with_catchall(search: list) -> list:
+    """在 dns-search 中加入兜底路由域 ~.（已有则不重复）。"""
+    return search if "~." in search else [*search, "~."]
+
+
 def in_cidr(ip: str, cidr: str) -> bool:
     try:
         return ipaddress.ip_address(ip) in ipaddress.ip_network(cidr, strict=False)
@@ -206,6 +214,10 @@ def profile_dns_search(conn: str) -> list:
     return [s for s in out.split(",") if s]
 
 
+def profile_dns_priority(conn: str) -> str:
+    return run("nmcli", "-g", "ipv4.dns-priority", "connection", "show", conn).strip() or "0"
+
+
 def dhcp_domains(dev: str) -> list:
     try:
         return parse_dhcp_domains(run("nmcli", "-t", "-f", "DHCP4.OPTION", "device", "show", dev))
@@ -224,7 +236,8 @@ class Status:
     route_desc: str
     active_domains: list = field(default_factory=list)
     missing_domains: list = field(default_factory=list)
-    dns_default_route: Optional[bool] = None
+    dns_default_route: Optional[bool] = None  # WiFi 是否解析列表外的域名，由 NM 根据各连接的 ~. 决定
+    wired_catchall: bool = False  # 有线是否带着兜底路由域 ~.（“WiFi 只解析列表域名”生效）
 
     @property
     def applied(self) -> bool:
@@ -255,6 +268,7 @@ def collect_status(cfg: Config) -> Status:
         active_domains=active,
         missing_domains=[d for d in cfg.domains if d not in active],
         dns_default_route=link_default_route(cfg.wifi_device) if wifi.connected else None,
+        wired_catchall=wired.connected and "~." in link_domains(cfg.wired_device),
     )
 
 
@@ -275,39 +289,53 @@ def apply_routing(cfg: Config) -> None:
         "ipv4.dns-search", ",".join(search))
 
 
-def set_dns_default_route(dev: str, on: bool) -> None:
-    """需要管理员授权（polkit auth_admin_keep），会弹出密码框，授权后 5 分钟内不再询问。"""
-    if link_default_route(dev) is on:
-        return
-    try:
-        run("resolvectl", "default-route", dev, "yes" if on else "no", timeout=60)
-    except CommandError as e:
-        if any(s in str(e) for s in ("timed out", "Access denied", "authentication")):
-            raise CommandError("需要管理员授权（密码框被取消或超时）") from None
-        raise
+def _wired_search_base(conn: str, dev: str) -> list:
+    # 同 apply_routing：设置了 dns-search 后 NM 不再用 DHCP 下发的搜索域，要显式带上
+    base = profile_dns_search(conn)
+    return base + [d for d in dhcp_domains(dev) if d not in base]
+
+
+def set_wired_catchall(cfg: Config, on: bool) -> None:
+    """给有线加上（或撤掉）兜底路由域 ~.。
+
+    加上后，NM 会自动把 WiFi 的 DNS default-route 设为 no：列表外的域名只走有线，
+    列表域名仍走 WiFi。拔掉网线时 ~. 随连接撤下，NM 再把 default-route 交还 WiFi。
+    撤掉时恢复为有线连接配置里的 dns-search 和 dns-priority。"""
+    wired = device_info(cfg.wired_device)
+    if not wired.connected:
+        if on:
+            raise CommandError(f"{cfg.wired_device} 未连接")
+        return  # 运行时设置已随连接撤下
+    if on:
+        search = with_catchall(_wired_search_base(wired.connection, cfg.wired_device))
+        priority = str(WIRED_DNS_PRIORITY)
+    else:
+        search = profile_dns_search(wired.connection)
+        priority = profile_dns_priority(wired.connection)
+    run("nmcli", "device", "modify", cfg.wired_device,
+        "ipv4.dns-search", ",".join(search), "ipv4.dns-priority", priority)
 
 
 def enable(cfg: Config) -> None:
-    apply_routing(cfg)  # NM 会重新下发该网卡的 DNS 配置，所以 resolvectl 必须在它之后
+    apply_routing(cfg)
     if cfg.dns_exclusive and device_info(cfg.wired_device).connected:
-        set_dns_default_route(cfg.wifi_device, False)
+        set_wired_catchall(cfg, True)
 
 
 def disable(cfg: Config) -> None:
-    """恢复到连接配置本身的状态（撤销所有运行时修改），并恢复 WiFi 默认 DNS。"""
+    """恢复到连接配置本身的状态（撤销所有运行时修改）。"""
     if device_info(cfg.wifi_device).connected:
         run("nmcli", "device", "reapply", cfg.wifi_device)
-        set_dns_default_route(cfg.wifi_device, True)
+    if "~." in link_domains(cfg.wired_device):
+        set_wired_catchall(cfg, False)
 
 
 def maintain_plan(cfg: Config, st: Status) -> list:
-    """“自动保持”需要执行的动作：[(说明, 函数), ...]。"""
+    """“自动保持”需要执行的动作：[(说明, 函数), ...]。拔掉网线后的 DNS 切换由 NM 自动完成，不需要处理。"""
     plan = []
     if cfg.enabled and st.on_split_wifi and not st.applied:
         plan.append(("重新应用分流", lambda: apply_routing(cfg)))
-    if st.dns_default_route is False and not st.wired.connected:
-        plan.append(("有线断开，恢复 WiFi 默认 DNS", lambda: set_dns_default_route(cfg.wifi_device, True)))
-    elif (cfg.enabled and cfg.dns_exclusive and st.on_split_wifi
-          and st.wired.connected and st.dns_default_route is True):
-        plan.append(("有线已连接，WiFi 只解析列表域名", lambda: set_dns_default_route(cfg.wifi_device, False)))
+    if (cfg.enabled and cfg.dns_exclusive and st.on_split_wifi
+            and st.wired.connected and not st.wired_catchall):
+        plan.append(("有线已连接，WiFi 只解析列表域名", lambda: set_wired_catchall(cfg, True)))
     return plan

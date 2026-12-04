@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from . import config as cfgmod
 from . import net, theme
 from .network_settings import NetworkSettings
-from .summary import REAPPLY, RESTORE_DNS, SETTINGS, summarize
+from .summary import REAPPLY, SETTINGS, summarize
 
 APP_ID = "local.SplitRoute"
 TITLE = "分流路由"
@@ -25,7 +25,7 @@ REFRESH_MS = 5000
 AUTO_COOLDOWN = 20  # 自动保持两次动作之间的最小间隔（秒）
 
 MARKS = {True: "✔", False: "⚠", None: "•"}
-ACTION_LABELS = {SETTINGS: "网络设置", RESTORE_DNS: "恢复", REAPPLY: "重新应用"}
+ACTION_LABELS = {SETTINGS: "网络设置", REAPPLY: "重新应用"}
 
 
 class Bridge(QObject):
@@ -433,7 +433,7 @@ class Window(QMainWindow):
                            + ("" if st.wired.connected else "（有线未连接，列表外域名无法解析！）"))
 
         self.sw_enable.setChecked(st.applied)
-        self.sw_dns.setChecked(dr is False)
+        self.sw_dns.setChecked(st.wired_catchall)
         self._update_sensitivity()
         self._update_summary()
         self._auto_keep()
@@ -444,8 +444,7 @@ class Window(QMainWindow):
         self.hero.button.setEnabled(idle)
         self.test_btn.setEnabled(st is not None)
         self.row_enable.setEnabled(idle and st is not None and (st.on_split_wifi or st.applied))
-        self.row_dns.setEnabled(idle and st is not None and st.wifi.connected
-                                and (st.wired.connected or st.dns_default_route is False))
+        self.row_dns.setEnabled(idle and st is not None and st.wired.connected)
 
     def _update_summary(self):
         s = self._summary = summarize(self.cfg, self.st, self._cfg_problem)
@@ -525,8 +524,8 @@ class Window(QMainWindow):
     def on_dns_clicked(self, exclusive):
         self.cfg.dns_exclusive = exclusive
         self.save_cfg()
-        dev = self.cfg.wifi_device
-        self.run_action("切换 WiFi 默认 DNS", lambda: net.set_dns_default_route(dev, not exclusive))
+        cfg = self.cfg
+        self.run_action("切换 WiFi 默认 DNS", lambda: net.set_wired_catchall(cfg, exclusive))
 
     def on_auto_clicked(self, on):
         self.cfg.auto_keep = on
@@ -538,8 +537,6 @@ class Window(QMainWindow):
         action, cfg = self._summary.action, self.cfg
         if action == SETTINGS:
             self.edit_network()
-        elif action == RESTORE_DNS:
-            self.run_action("恢复 WiFi 默认 DNS", lambda: net.set_dns_default_route(cfg.wifi_device, True))
         elif action == REAPPLY:
             self.run_action("重新应用分流", lambda: net.enable(cfg))
 

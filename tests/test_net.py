@@ -44,6 +44,11 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(net.build_dns_search(["corp", "~x.com"], ["x.com", "t.co"]),
                          ["corp", "~x.com", "~t.co"])
 
+    def test_with_catchall(self):
+        self.assertEqual(net.with_catchall([]), ["~."])
+        self.assertEqual(net.with_catchall(["lan"]), ["lan", "~."])
+        self.assertEqual(net.with_catchall(["lan", "~."]), ["lan", "~."])
+
     def test_in_cidr(self):
         self.assertTrue(net.in_cidr("198.19.255.1", "198.18.0.0/15"))
         self.assertFalse(net.in_cidr("198.20.0.1", "198.18.0.0/15"))
@@ -56,6 +61,7 @@ def status(**kw):
         wired=net.DeviceInfo("enp4s0", 100, "connected", "Wired"),
         on_split_wifi=True, default_dev="enp4s0", default_gw="192.168.31.1",
         route_ok=True, route_desc="", missing_domains=[], dns_default_route=False,
+        wired_catchall=True,
     )
     base.update(kw)
     return net.Status(**base)
@@ -70,23 +76,29 @@ class MaintainPlanTest(unittest.TestCase):
 
     def test_reapply_after_reconnect(self):
         st = status(route_ok=False, missing_domains=["x.com"], dns_default_route=True)
-        self.assertEqual(self.labels(Config(enabled=True), st),
-                         ["重新应用分流", "有线已连接，WiFi 只解析列表域名"])
+        self.assertEqual(self.labels(Config(enabled=True), st), ["重新应用分流"])
 
-    def test_restore_dns_when_wire_unplugged_even_if_disabled(self):
-        st = status(wired=net.DeviceInfo("enp4s0", 20, "unavailable"))
-        self.assertEqual(self.labels(Config(enabled=False), st), ["有线断开，恢复 WiFi 默认 DNS"])
+    def test_catchall_after_wire_replugged(self):
+        st = status(dns_default_route=True, wired_catchall=False)
+        self.assertEqual(self.labels(Config(enabled=True), st), ["有线已连接，WiFi 只解析列表域名"])
+
+    def test_nothing_when_wire_unplugged(self):
+        # 拔掉网线后由 NM 把 DNS 交还 WiFi，不需要（也不应该）调用需要授权的命令
+        st = status(wired=net.DeviceInfo("enp4s0", 20, "unavailable"), dns_default_route=True,
+                    wired_catchall=False)
+        self.assertEqual(self.labels(Config(enabled=True), st), [])
+        self.assertEqual(self.labels(Config(enabled=False), st), [])
 
     def test_no_action_when_disabled(self):
-        st = status(route_ok=False, dns_default_route=True)
+        st = status(route_ok=False, dns_default_route=True, wired_catchall=False)
         self.assertEqual(self.labels(Config(enabled=False), st), [])
 
     def test_other_wifi(self):
-        st = status(on_split_wifi=False, route_ok=False, dns_default_route=True)
+        st = status(on_split_wifi=False, route_ok=False, dns_default_route=True, wired_catchall=False)
         self.assertEqual(self.labels(Config(enabled=True), st), [])
 
     def test_respects_dns_exclusive_off(self):
-        st = status(dns_default_route=True)
+        st = status(dns_default_route=True, wired_catchall=False)
         self.assertEqual(self.labels(Config(enabled=True, dns_exclusive=False), st), [])
 
 

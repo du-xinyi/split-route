@@ -2,7 +2,7 @@ import unittest
 
 from split_route import net
 from split_route.config import Config
-from split_route.summary import REAPPLY, RESTORE_DNS, SETTINGS, summarize
+from split_route.summary import REAPPLY, SETTINGS, summarize
 from tests.test_net import status
 
 CFG = dict(wifi_device="wlo1", wired_device="enp4s0", wifi_connections=["MyWiFi"],
@@ -35,8 +35,8 @@ class SummaryTest(unittest.TestCase):
 
     def test_unresolvable_names_come_first(self):
         # 即使分流本身生效，列表外域名解析不了也要先提示
-        st = status(wired=UNPLUGGED)
-        self.check(summarize(Config(**CFG, enabled=True), st), False, "列表外的域名无法解析", RESTORE_DNS)
+        st = status(wired=UNPLUGGED, wired_catchall=False)
+        self.check(summarize(Config(**CFG, enabled=True), st), False, "列表外的域名无法解析")
 
     def test_wifi_problems_warn_only_when_enabled(self):
         down = status(wifi=net.DeviceInfo("wlo1", 30, "disconnected"), on_split_wifi=False,
