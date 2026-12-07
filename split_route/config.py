@@ -24,6 +24,7 @@ DEFAULT_DOMAINS = [
     "google.com", "google.com.hk", "googleapis.com", "gstatic.com", "googleusercontent.com",
     "googlevideo.com", "youtube.com", "ytimg.com", "ggpht.com", "gmail.com", "goo.gl",
     "twitter.com", "x.com", "twimg.com", "t.co",
+    "huggingface.co", "hf.co", "hf.space",
 ]
 
 
