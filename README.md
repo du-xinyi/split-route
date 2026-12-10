@@ -26,7 +26,7 @@
 1. 添加一条路由，让假 IP 网段经 WiFi 网关转发。
 2. 用 systemd-resolved 的路由域（`~domain`）把列表域名交给 WiFi 的 DNS 解析。规则包括子域名。
 
-插着网线时可以打开「WiFi 只解析列表域名」。这样列表外的域名交给有线解析，不会被 WiFi 解析成假 IP、再绕回代理。做法是给有线加上兜底路由域 `~.`，并把有线的 DNS 优先级设为 10（比 WiFi 默认的 100 更优先），NetworkManager 随即让 WiFi 只解析列表域名。拔掉网线时 `~.` 随连接撤下，WiFi 自动接管全部域名。整个过程不需要管理员授权；插回网线后，程序会自动重新设置。
+插着网线时可以打开「列表外域名走有线 DNS」（默认打开）。否则列表外的域名会同时交给有线和 WiFi 解析，WiFi 的网关对任何域名都会立即返回假 IP，流量就会绕到代理上。做法是给有线加上兜底路由域 `~.`，并把有线的 DNS 优先级设为 10（比 WiFi 默认的 100 更优先），NetworkManager 随即让 WiFi 只解析列表域名。拔掉网线时 `~.` 随连接撤下，WiFi 自动接管全部域名。整个过程不需要管理员授权；插回网线后，程序会自动重新设置。
 
 这些修改只对当前连接生效，不会写入 NetworkManager 的连接配置。关闭分流时，工具用 `nmcli device reapply` 把 WiFi 恢复到连接配置本身的状态，并把有线的 DNS 设置恢复为连接配置里的值。
 
@@ -90,7 +90,7 @@ GitHub、npm、jsDelivr 等是许多程序共用的服务，加入列表后，�
 | `gateway` / `fakeip_cidr` | 空 / `198.18.0.0/15` | IPv4 网关和假 IP 网段 |
 | `domains` | 见「分流域名」 | 可在界面编辑 |
 | `test_host_listed` / `test_host_other` | `www.google.com` / `www.baidu.com` | 诊断用的列表内、列表外域名，修改域名列表后可按需调整 |
-| `enabled` / `dns_exclusive` | `false` / `true` | 分流、WiFi 只解析列表域名的期望状态，启用期间程序会自动维持 |
+| `enabled` / `dns_exclusive` | `false` / `true` | 分流、列表外域名走有线 DNS 的期望状态，启用期间程序会自动维持 |
 
 ## 限制
 

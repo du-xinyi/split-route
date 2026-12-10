@@ -240,7 +240,7 @@ class Status:
     active_domains: list = field(default_factory=list)
     missing_domains: list = field(default_factory=list)
     dns_default_route: Optional[bool] = None  # WiFi 是否解析列表外的域名，由 NM 根据各连接的 ~. 决定
-    wired_catchall: bool = False  # 有线是否带着兜底路由域 ~.（“WiFi 只解析列表域名”生效）
+    wired_catchall: bool = False  # 有线是否带着兜底路由域 ~.（“列表外域名走有线 DNS”生效）
 
     @property
     def applied(self) -> bool:
@@ -340,5 +340,5 @@ def maintain_plan(cfg: Config, st: Status) -> list:
         plan.append(("重新应用分流", lambda: apply_routing(cfg)))
     if (cfg.enabled and cfg.dns_exclusive and st.on_split_wifi
             and st.wired.connected and not st.wired_catchall):
-        plan.append(("有线已连接，WiFi 只解析列表域名", lambda: set_wired_catchall(cfg, True)))
+        plan.append(("有线已连接，列表外域名改走有线 DNS", lambda: set_wired_catchall(cfg, True)))
     return plan

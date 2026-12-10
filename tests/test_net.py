@@ -88,7 +88,7 @@ class MaintainPlanTest(unittest.TestCase):
 
     def test_catchall_after_wire_replugged(self):
         st = status(dns_default_route=True, wired_catchall=False)
-        self.assertEqual(self.labels(Config(enabled=True), st), ["有线已连接，WiFi 只解析列表域名"])
+        self.assertEqual(self.labels(Config(enabled=True), st), ["有线已连接，列表外域名改走有线 DNS"])
 
     def test_nothing_when_wire_unplugged(self):
         # 拔掉网线后由 NM 把 DNS 交还 WiFi，不需要（也不应该）调用需要授权的命令

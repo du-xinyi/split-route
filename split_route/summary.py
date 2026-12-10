@@ -27,7 +27,7 @@ def summarize(cfg: Config, st: Optional[Status], cfg_problem: str = "") -> Summa
         return Summary(None, "正在读取网络状态…")
     if st.dns_default_route is False and not st.wired.connected:
         # 正常情况下拔掉网线时 NM 会自动恢复；出现这种状态通常是手动改过 resolvectl
-        return Summary(False, "列表外的域名无法解析", "有线未连接，而 WiFi 目前只解析列表域名。重新连接 WiFi 可恢复")
+        return Summary(False, "列表外的域名无法解析", "有线未连接，列表外域名却仍只交给有线。重新连接 WiFi 可恢复")
     if not st.wifi.connected:
         return Summary(False if cfg.enabled else None, "WiFi 未连接", "连接到分流 WiFi 后才能分流")
     if not st.on_split_wifi:

@@ -309,7 +309,8 @@ class Window(QMainWindow):
         self.sw_dns = Switch()
         self.sw_dns.clicked.connect(self.on_dns_clicked)
         self.row_dns = self._add(body, Row(
-            "WiFi 只解析列表域名", "其余域名交给有线解析；需插着网线", self.sw_dns, mark=False))
+            "列表外域名走有线 DNS", "否则可能被 WiFi 解析成假 IP、绕到代理；拔掉网线时由 WiFi 接管",
+            self.sw_dns, mark=False))
         self.sw_boot = Switch(autostart.is_enabled())
         self.sw_boot.clicked.connect(self.on_boot_clicked)
         self._add(body, Row(
@@ -325,7 +326,7 @@ class Window(QMainWindow):
         self.r_default = self._add(body, Row("默认出口", compact=True))
         self.r_route = self._add(body, Row("假 IP 路由", compact=True))
         self.r_domains = self._add(body, Row("分流域名", compact=True))
-        self.r_dns = self._add(body, Row("WiFi DNS", compact=True))
+        self.r_dns = self._add(body, Row("列表外域名", compact=True))
 
     def _build_diag(self):
         self.test_btn = QPushButton("测试")
@@ -474,12 +475,13 @@ class Window(QMainWindow):
         if dr is None:
             self.r_dns.set(None, "未知")
         elif dr and not st.wired.connected:
-            self.r_dns.set(True, "解析全部域名")
+            self.r_dns.set(True, "由 WiFi 解析（有线未连接）")
         elif dr:
-            self.r_dns.set(None, "解析全部域名 · 列表外的域名也可能由 WiFi 解析")
+            self.r_dns.set(None, "有线和 WiFi 都会解析，可能得到假 IP")
+        elif st.wired.connected:
+            self.r_dns.set(True, "由有线解析")
         else:
-            self.r_dns.set(st.wired.connected, "只解析列表域名"
-                           + ("" if st.wired.connected else "（有线未连接，列表外域名无法解析！）"))
+            self.r_dns.set(False, "无法解析（有线未连接）")
 
         self.sw_enable.setChecked(st.applied)
         self.sw_dns.setChecked(st.wired_catchall)
@@ -575,7 +577,7 @@ class Window(QMainWindow):
         self.cfg.dns_exclusive = exclusive
         self.save_cfg()
         cfg = self.cfg
-        self.run_action("切换 WiFi 默认 DNS", lambda: net.set_wired_catchall(cfg, exclusive))
+        self.run_action("切换列表外域名的 DNS", lambda: net.set_wired_catchall(cfg, exclusive))
 
     def on_boot_clicked(self, on):
         try:
