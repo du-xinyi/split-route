@@ -16,7 +16,10 @@ from typing import Optional
 from .config import Config
 
 def _command_env() -> dict:
-    env = {**os.environ, "LC_ALL": "C"}
+    # 输出要用英文才好解析，但不能用 LC_ALL=C：nmcli 会把连接名里的中文等非 ASCII 字符输出成 ?，
+    # 例如“有线连接 1”读回来是“???? 1”，再拿它去查连接配置就会失败。C.UTF-8 是英文且保留 UTF-8。
+    env = {**os.environ, "LC_ALL": "C.UTF-8"}
+    env.pop("LANGUAGE", None)  # 有些 gettext 版本在非 C 区域设置下仍按 LANGUAGE 翻译
     # PyInstaller 打包后会把 LD_LIBRARY_PATH 指向自带的库，调用系统命令前要恢复原值
     if getattr(sys, "frozen", False):
         orig = env.pop("LD_LIBRARY_PATH_ORIG", None)

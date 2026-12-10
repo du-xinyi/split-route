@@ -4,6 +4,14 @@ from split_route import net
 from split_route.config import Config
 
 
+class CommandEnvTest(unittest.TestCase):
+    def test_keeps_non_ascii_connection_names(self):
+        # LC_ALL=C 会让 nmcli 把“有线连接 1”输出成“???? 1”
+        env = net._command_env()
+        self.assertEqual(env["LC_ALL"], "C.UTF-8")
+        self.assertNotIn("LANGUAGE", env)
+
+
 class ParseTest(unittest.TestCase):
     def test_parse_kv(self):
         kv = net.parse_kv("GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:MyWiFi\n"
