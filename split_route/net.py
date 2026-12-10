@@ -1,7 +1,7 @@
 """查询与修改网络状态：封装 nmcli / ip / resolvectl。
 
 所有修改都是运行时的（nmcli device modify），不需要管理员授权；
-网卡重连或重启后失效，由界面的“自动保持”负责重新应用。resolvectl 只用来查询。
+网卡重连或重启后失效，分流启用期间由界面自动重新应用。resolvectl 只用来查询。
 """
 
 import ipaddress
@@ -334,7 +334,7 @@ def disable(cfg: Config) -> None:
 
 
 def maintain_plan(cfg: Config, st: Status) -> list:
-    """“自动保持”需要执行的动作：[(说明, 函数), ...]。拔掉网线后的 DNS 切换由 NM 自动完成，不需要处理。"""
+    """分流启用期间自动维持需要执行的动作：[(说明, 函数), ...]。拔掉网线后的 DNS 切换由 NM 自动完成，不需要处理。"""
     plan = []
     if cfg.enabled and st.on_split_wifi and not st.applied:
         plan.append(("重新应用分流", lambda: apply_routing(cfg)))

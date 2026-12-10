@@ -25,7 +25,7 @@ from .summary import REAPPLY, SETTINGS, summarize
 APP_ID = autostart.DESKTOP_ID
 TITLE = "分流路由"
 REFRESH_MS = 5000
-AUTO_COOLDOWN = 20  # 自动保持两次动作之间的最小间隔（秒）
+AUTO_COOLDOWN = 20  # 两次自动恢复之间的最小间隔（秒）
 TRAY_WAIT = 30  # 开机自启时最多等托盘就绪多久（秒）
 
 MARKS = {True: "✔", False: "⚠", None: "•"}
@@ -304,21 +304,16 @@ class Window(QMainWindow):
         self.sw_enable = Switch()
         self.sw_enable.clicked.connect(self.on_enable_clicked)
         self.row_enable = self._add(body, Row(
-            "启用域名分流", "列表域名由分流 WiFi 解析，返回的假 IP 经分流网关转发",
+            "启用域名分流", "列表域名经分流 WiFi 解析和转发，WiFi 重连后自动恢复",
             self.sw_enable, mark=False))
         self.sw_dns = Switch()
         self.sw_dns.clicked.connect(self.on_dns_clicked)
         self.row_dns = self._add(body, Row(
             "WiFi 只解析列表域名", "其余域名交给有线解析；需插着网线", self.sw_dns, mark=False))
-        self.sw_auto = Switch(self.cfg.auto_keep)
-        self.sw_auto.clicked.connect(self.on_auto_clicked)
-        self._add(body, Row(
-            "自动保持", "程序运行时：WiFi 重连后重新应用；插拔网线时自动切换 WiFi 默认 DNS",
-            self.sw_auto, mark=False))
         self.sw_boot = Switch(autostart.is_enabled())
         self.sw_boot.clicked.connect(self.on_boot_clicked)
         self._add(body, Row(
-            "开机自动启动", "登录后在后台启动并收进托盘，配合自动保持重新应用分流",
+            "开机自动启动", "登录后在后台启动并收进托盘，开机后自动恢复分流",
             self.sw_boot, mark=False))
 
     def _build_status(self):
@@ -490,7 +485,7 @@ class Window(QMainWindow):
         self.sw_dns.setChecked(st.wired_catchall)
         self._update_sensitivity()
         self._update_summary()
-        self._auto_keep()
+        self._maintain()
 
     def _update_sensitivity(self):
         st, idle = self.st, not self._busy
@@ -509,8 +504,9 @@ class Window(QMainWindow):
             self.tray.setToolTip(f"{TITLE} · {s.title}")
             self.tray_status.setText(s.title)
 
-    def _auto_keep(self):
-        if (not self.cfg.auto_keep or self._busy or self._editing_network
+    def _maintain(self):
+        """分流启用期间自动维持：WiFi 重连后重新应用，插回网线后重新接管列表外域名的 DNS。"""
+        if (self._busy or self._editing_network
                 or time.monotonic() - self._last_auto < AUTO_COOLDOWN):
             return
         plan = net.maintain_plan(self.cfg, self.st)
@@ -518,7 +514,7 @@ class Window(QMainWindow):
             return
         self._last_auto = time.monotonic()
         labels = "、".join(label for label, _ in plan)
-        self.run_action(f"自动保持：{labels}", lambda: [fn() for _, fn in plan])
+        self.run_action(f"自动恢复：{labels}", lambda: [fn() for _, fn in plan])
 
     # ---------- 动作 ----------
 
@@ -580,12 +576,6 @@ class Window(QMainWindow):
         self.save_cfg()
         cfg = self.cfg
         self.run_action("切换 WiFi 默认 DNS", lambda: net.set_wired_catchall(cfg, exclusive))
-
-    def on_auto_clicked(self, on):
-        self.cfg.auto_keep = on
-        self.save_cfg()
-        self._last_auto = 0.0
-        self.refresh()
 
     def on_boot_clicked(self, on):
         try:

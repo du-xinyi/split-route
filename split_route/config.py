@@ -38,10 +38,9 @@ class Config:
     domains: list = field(default_factory=lambda: list(DEFAULT_DOMAINS))
     test_host_listed: str = "www.google.com"
     test_host_other: str = "www.baidu.com"
-    # 期望状态，供“自动保持”使用
+    # 期望状态：启用期间程序会自动维持（旧版的 auto_keep 键已不再使用，读取时忽略）
     enabled: bool = False
     dns_exclusive: bool = True
-    auto_keep: bool = True
 
     @property
     def configured(self) -> bool:

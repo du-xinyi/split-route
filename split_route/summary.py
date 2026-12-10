@@ -37,6 +37,5 @@ def summarize(cfg: Config, st: Optional[Status], cfg_problem: str = "") -> Summa
     if st.applied:
         return Summary(True, "分流已生效", f"{len(cfg.domains)} 个域名经 {st.wifi.connection} 转发{rest}")
     if cfg.enabled:
-        keep = "。自动保持会重新应用，也可以现在手动应用" if cfg.auto_keep else ""
-        return Summary(False, "分流已失效", f"WiFi 可能重连过{keep}", REAPPLY)
+        return Summary(False, "分流已失效", "WiFi 可能重连过。程序会自动恢复，也可以现在手动应用", REAPPLY)
     return Summary(None, "分流未启用", f"所有流量走默认出口 {st.default_dev}" if st.default_dev else "")

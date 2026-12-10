@@ -29,6 +29,15 @@ class ConfigTest(unittest.TestCase):
             save(cfg, path)
             self.assertEqual(load(path), cfg)
 
+    def test_retired_auto_keep_key_is_ignored(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text(json.dumps({"enabled": True, "auto_keep": False}))
+            cfg = load(path)
+            self.assertTrue(cfg.enabled)
+            save(cfg, path)
+            self.assertNotIn("auto_keep", json.loads(path.read_text()))
+
     def test_unusable_file_is_rejected(self):
         cases = {
             "{not json": "JSON 语法错误",
