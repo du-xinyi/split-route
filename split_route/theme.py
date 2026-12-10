@@ -1,5 +1,7 @@
 """配色、字体、样式表和图标。配色浅色、深色各一套，跟随系统设置。"""
 
+import html
+import re
 import sys
 from pathlib import Path
 
@@ -49,6 +51,23 @@ def _assets() -> Path:
     return Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)) / "assets"
 
 
+# 状态值里的数值、地址、网卡名、域名：含数字或点的连续字母数字符号
+_VALUE_RE = re.compile(r"[A-Za-z0-9_.:/\-]*[0-9.][A-Za-z0-9_.:/\-]*")
+
+
+def value_html(text: str) -> str:
+    """状态值转成富文本：数值、地址、网卡名和域名用等宽字体，中文和普通单词用正文字体。"""
+    out, pos = [], 0
+    for m in _VALUE_RE.finditer(text):
+        if not any(c.isalnum() for c in m.group()):
+            continue  # 单独的“.”“…”之类不算
+        out.append(html.escape(text[pos:m.start()]))
+        out.append(f"<span style='font-family: {fonts['mono_family']}'>{html.escape(m.group())}</span>")
+        pos = m.end()
+    out.append(html.escape(text[pos:]))
+    return "".join(out)
+
+
 def load_fonts(app) -> None:
     """注册随程序分发的字体，并把正文字体设为程序默认字体（字号沿用系统的）。"""
     families = {}
@@ -81,7 +100,6 @@ QStatusBar::item { border: none; }
 #sectionTitle { font-weight: 600; font-size: 14px; }
 #rowSub, #rowKey { color: %(sub)s; }
 #rowTitle { font-size: 14px; }
-#rowValue { font-family: %(mono_family)s; }
 #rowSub:disabled, #rowTitle:disabled { color: %(disabled)s; }
 #formError { color: %(warn)s; }
 

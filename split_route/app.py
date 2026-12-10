@@ -2,13 +2,15 @@
 
 import ctypes
 import os
+import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 
-from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRectF, QSize, QSocketNotifier, Qt, QTimer, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -90,7 +92,7 @@ class Switch(QAbstractButton):
 class Row(QWidget):
     """卡片里的一行。compact 时标题和内容排在同一行，用于状态明细。"""
 
-    def __init__(self, title, subtitle="", trailing=None, mark=True, compact=False):
+    def __init__(self, title, subtitle="", trailing=None, mark=True, compact=False, key_width=80):
         super().__init__()
         pad = 7 if compact else 10
         h = QHBoxLayout(self)
@@ -102,11 +104,12 @@ class Row(QWidget):
             self.mark.setFixedWidth(18)
             h.addWidget(self.mark)
         self.title = QLabel(title, objectName="rowKey" if compact else "rowTitle")
+        self.compact = compact
         self.sub = QLabel(subtitle, objectName="rowValue" if compact else "rowSub",
-                          wordWrap=True, textFormat=Qt.PlainText)
+                          wordWrap=True, textFormat=Qt.RichText if compact else Qt.PlainText)
         self.sub.setTextInteractionFlags(Qt.TextSelectableByMouse)
         if compact:
-            self.title.setFixedWidth(80)
+            self.title.setFixedWidth(key_width)
             h.addWidget(self.title)
             h.addWidget(self.sub, 1)
         else:
@@ -125,7 +128,7 @@ class Row(QWidget):
     def set(self, ok, text):
         self.mark.setText(MARKS[ok])
         theme.set_level(self.mark, ok)
-        self.sub.setText(text)
+        self.sub.setText(theme.value_html(text) if self.compact else text)
 
 
 class Hero(QFrame):
@@ -317,19 +320,20 @@ class Window(QMainWindow):
         self.settings_btn = QPushButton("设置")
         self.settings_btn.clicked.connect(self.edit_network)
         self.net_section, body = self._section("网络", self.settings_btn)
-        self.r_wifi = self._add(body, Row("WiFi", compact=True))
-        self.r_wired = self._add(body, Row("有线", compact=True))
-        self.r_default = self._add(body, Row("默认出口", compact=True))
-        self.r_route = self._add(body, Row("假 IP 路由", compact=True))
-        self.r_domains = self._add(body, Row("分流域名", compact=True))
-        self.r_dns = self._add(body, Row("列表外 DNS", compact=True))
+        # 网络和诊断两张卡片的值对齐：左列宽度按最长的标签（通常是诊断用的域名）
+        keys = ("WiFi", "有线", "默认出口", "假 IP 路由", "分流域名", "列表外 DNS")
+        self.key_width = max(self.fontMetrics().horizontalAdvance(k) + 12 for k in
+                             (*keys, self.cfg.test_host_listed, self.cfg.test_host_other))
+        self.r_wifi, self.r_wired, self.r_default, self.r_route, self.r_domains, self.r_dns = (
+            self._add(body, Row(k, compact=True, key_width=self.key_width)) for k in keys)
 
     def _build_diag(self):
         self.test_btn = QPushButton("测试")
         self.test_btn.clicked.connect(self.on_test)
         self.diag_section, body = self._section("诊断", self.test_btn)
-        self.r_t_listed = self._add(body, Row(self.cfg.test_host_listed, "—"))
-        self.r_t_other = self._add(body, Row(self.cfg.test_host_other, "—"))
+        self.r_t_listed, self.r_t_other = (
+            self._add(body, Row(h, "—", compact=True, key_width=self.key_width))
+            for h in (self.cfg.test_host_listed, self.cfg.test_host_other))
 
     def _build_domains(self):
         btn = QPushButton("保存", objectName="primary", toolTip="Ctrl+S")
@@ -403,6 +407,18 @@ class Window(QMainWindow):
             self.tray.hide()
         QApplication.quit()
 
+    def restore_network(self):
+        """退出时撤销分流对网络的修改。不改“启用域名分流”的选择，下次启动会重新应用。
+
+        接在 aboutToQuit 上，托盘退出、Ctrl+Q、终端信号和注销关机都会经过这里。"""
+        cfg, st = self.cfg, self.st
+        if not cfg.configured or not (cfg.enabled or (st and (st.applied or st.wired_catchall))):
+            return
+        try:
+            net.disable(cfg)
+        except Exception as e:  # noqa: BLE001 —— 已在退出，只能输出到终端
+            print(f"退出时恢复网络失败：{e}", file=sys.stderr)
+
     def closeEvent(self, event):
         if self._quitting or self.tray is None or not self.tray.isVisible():
             event.accept()
@@ -411,7 +427,7 @@ class Window(QMainWindow):
         self.hide()
         if not self._tray_hinted:
             self._tray_hinted = True
-            self.tray.showMessage(TITLE, "仍在后台运行并保持分流。从托盘图标可以重新打开或退出",
+            self.tray.showMessage(TITLE, "仍在后台运行并保持分流。从托盘退出时会恢复网络",
                                   QSystemTrayIcon.Information, 6000)
 
     def _follow_cursor(self):
@@ -683,6 +699,29 @@ def _choose_platform() -> bool:
     return False
 
 
+def _quit_on_signals(win) -> None:
+    """终端里按 Ctrl+C、关掉终端或被 kill 时，走正常的退出流程（收起托盘、删掉单实例套接字）。
+
+    Qt 的事件循环在 C++ 里运行，Python 的信号处理函数要等到有 Python 代码执行时才会被调用，
+    所以用 wakeup fd 在收到信号时唤醒事件循环。"""
+    rsock, wsock = socket.socketpair()
+    rsock.setblocking(False)
+    wsock.setblocking(False)
+    signal.set_wakeup_fd(wsock.fileno())
+    notifier = QSocketNotifier(rsock.fileno(), QSocketNotifier.Read, win)
+
+    def drain():
+        try:
+            rsock.recv(64)
+        except OSError:
+            pass
+
+    notifier.activated.connect(drain)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: win.quit())
+    win._signal_wakeup = (rsock, wsock, notifier)  # 保持引用
+
+
 def main():
     global _bridge
     if not _choose_platform():
@@ -716,6 +755,10 @@ def main():
 
     server.newConnection.connect(on_second_instance)
     app.commitDataRequest.connect(win.prepare_quit)
+    app.aboutToQuit.connect(win.restore_network)
+    _quit_on_signals(win)
     if not hidden:
         win.show()
-    return app.exec()
+    code = app.exec()
+    server.close()  # 删掉单实例套接字
+    return code
