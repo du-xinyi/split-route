@@ -160,6 +160,16 @@ class DeviceInfo:
         return self.state_code == 100
 
 
+def state_text(info: DeviceInfo, wired: bool = False) -> str:
+    """网卡未连接时给人看的状态。按 NetworkManager 的状态码翻译，不依赖 nmcli 输出的语言。"""
+    code = info.state_code
+    if 40 <= code <= 90:
+        return "正在连接"
+    labels = {10: "未托管", 20: "未插网线" if wired else "不可用", 30: "未连接",
+              110: "正在断开", 120: "连接失败"}
+    return labels.get(code, "不存在" if info.state == "不存在" else "未知")
+
+
 def device_info(dev: str) -> DeviceInfo:
     try:
         kv = parse_kv(run("nmcli", "-t", "-e", "no", "-f", "GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS,IP4.GATEWAY",

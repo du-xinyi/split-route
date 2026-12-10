@@ -119,6 +119,8 @@ class Row(QWidget):
             h.addWidget(trailing)
         if mark:
             self.set(None, subtitle or "…")
+        else:
+            self.sub.setVisible(bool(subtitle))
 
     def set(self, ok, text):
         self.mark.setText(MARKS[ok])
@@ -269,26 +271,25 @@ class Window(QMainWindow):
 
     # ---------- 构建界面 ----------
 
-    def _section(self, title, desc=None, button=None):
-        head = QHBoxLayout()
-        texts = QVBoxLayout()
-        texts.setSpacing(2)
-        texts.addWidget(QLabel(title, objectName="sectionTitle"))
-        if desc:
-            texts.addWidget(QLabel(desc, objectName="sectionDesc", wordWrap=True))
-        head.addLayout(texts, 1)
-        if button is not None:
-            head.addWidget(button, 0, Qt.AlignBottom)
+    def _section(self, title=None, button=None):
+        """一张卡片，可带标题和标题右侧的按钮。返回 (整个区块, 卡片内的布局)。"""
+        section = QWidget()
+        box = QVBoxLayout(section)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(8)
+        if title or button is not None:
+            head = QHBoxLayout()
+            head.addWidget(QLabel(title or "", objectName="sectionTitle"), 1)
+            if button is not None:
+                head.addWidget(button)
+            box.addLayout(head)
         card = QFrame(objectName="card")
         body = QVBoxLayout(card)
         body.setContentsMargins(0, 0, 0, 0)
         body.setSpacing(0)
-        box = QVBoxLayout()
-        box.setSpacing(8)
-        box.addLayout(head)
         box.addWidget(card)
-        self.lay.addLayout(box)
-        return body
+        self.lay.addWidget(section)
+        return section, body
 
     @staticmethod
     def _add(body, row):
@@ -300,47 +301,43 @@ class Window(QMainWindow):
         return row
 
     def _build_controls(self):
-        body = self._section("控制")
-        self.sw_enable = Switch()
+        _, body = self._section()
+        self.sw_enable = Switch(self.cfg.enabled)
         self.sw_enable.clicked.connect(self.on_enable_clicked)
-        self.row_enable = self._add(body, Row(
-            "启用域名分流", "列表域名经分流 WiFi 解析和转发，WiFi 重连后自动恢复",
-            self.sw_enable, mark=False))
-        self.sw_dns = Switch()
+        self.row_enable = self._add(body, Row("启用域名分流", trailing=self.sw_enable, mark=False))
+        self.sw_dns = Switch(self.cfg.dns_exclusive)
         self.sw_dns.clicked.connect(self.on_dns_clicked)
-        self.row_dns = self._add(body, Row(
-            "列表外域名走有线 DNS", "否则可能被 WiFi 解析成假 IP、绕到代理；拔掉网线时由 WiFi 接管",
-            self.sw_dns, mark=False))
+        self.row_dns = self._add(body, Row("列表外域名走有线 DNS", trailing=self.sw_dns, mark=False))
+        self.row_dns.setToolTip("关闭时列表外域名也可能被 WiFi 解析成假 IP、绕到代理；拔掉网线时由 WiFi 接管")
         self.sw_boot = Switch(autostart.is_enabled())
         self.sw_boot.clicked.connect(self.on_boot_clicked)
-        self._add(body, Row(
-            "开机自动启动", "登录后在后台启动并收进托盘，开机后自动恢复分流",
-            self.sw_boot, mark=False))
+        self._add(body, Row("开机自动启动", trailing=self.sw_boot, mark=False))
 
     def _build_status(self):
-        self.settings_btn = QPushButton("网络设置")
+        self.settings_btn = QPushButton("设置")
         self.settings_btn.clicked.connect(self.edit_network)
-        body = self._section("状态明细", button=self.settings_btn)
+        self.net_section, body = self._section("网络", self.settings_btn)
         self.r_wifi = self._add(body, Row("WiFi", compact=True))
         self.r_wired = self._add(body, Row("有线", compact=True))
         self.r_default = self._add(body, Row("默认出口", compact=True))
         self.r_route = self._add(body, Row("假 IP 路由", compact=True))
         self.r_domains = self._add(body, Row("分流域名", compact=True))
-        self.r_dns = self._add(body, Row("列表外域名", compact=True))
+        self.r_dns = self._add(body, Row("列表外 DNS", compact=True))
 
     def _build_diag(self):
         self.test_btn = QPushButton("测试")
         self.test_btn.clicked.connect(self.on_test)
-        body = self._section("诊断", "查询域名的 DNS 和 IPv4 出口网卡", self.test_btn)
-        self.r_t_listed = self._add(body, Row(f"列表内 · {self.cfg.test_host_listed}", "点击“测试”"))
-        self.r_t_other = self._add(body, Row(f"列表外 · {self.cfg.test_host_other}", "点击“测试”"))
+        self.diag_section, body = self._section("诊断", self.test_btn)
+        self.r_t_listed = self._add(body, Row(self.cfg.test_host_listed, "—"))
+        self.r_t_other = self._add(body, Row(self.cfg.test_host_other, "—"))
 
     def _build_domains(self):
         btn = QPushButton("保存", objectName="primary", toolTip="Ctrl+S")
         btn.clicked.connect(self.on_save_domains)
-        body = self._section("分流域名", "每行一个，自动包含子域名。启用时保存会立即生效", btn)
+        _, body = self._section("分流域名", btn)
         self.text = GrowingText("\n".join(self.cfg.domains))
         self.text.setObjectName("domains")
+        self.text.setPlaceholderText("每行一个域名，自动包含子域名")
         self.text.cursorPositionChanged.connect(self._follow_cursor)
         save = QShortcut(QKeySequence.Save, self.text)
         save.setContext(Qt.WidgetShortcut)
@@ -453,44 +450,47 @@ class Window(QMainWindow):
 
         w = st.wifi
         if not w.connected:
-            self.r_wifi.set(False, f"{w.name} {w.state}")
+            self.r_wifi.set(False, f"{w.name} {net.state_text(w)}")
         else:
-            self.r_wifi.set(st.on_split_wifi, f"{w.connection} · {w.ipv4} · 网关 {w.gateway}"
+            self.r_wifi.set(st.on_split_wifi, f"{w.connection} · {w.ipv4} via {w.gateway}"
                             + ("" if st.on_split_wifi else "（未选为分流连接）"))
         d = st.wired
         self.r_wired.set(True if d.connected else None,
-                         f"{d.connection} · {d.ipv4} · 网关 {d.gateway}" if d.connected else f"{d.name} {d.state}")
+                         f"{d.connection} · {d.ipv4} via {d.gateway}" if d.connected else f"{d.name} {net.state_text(d, wired=True)}")
         self.r_default.set(True if st.default_dev else False,
                            f"{st.default_dev} via {st.default_gw or '直连'}" if st.default_dev else "无默认路由")
         # 未启用时“缺失”是正常的，用中性标记；启用了却缺失才警告
         bad = False if cfg.enabled else None
-        self.r_route.set(True if st.route_ok else bad, f"{cfg.fakeip_cidr} · {st.route_desc}")
+        self.r_route.set(True if st.route_ok else bad, f"{cfg.fakeip_cidr} {st.route_desc}")
         n, total = len(cfg.domains) - len(st.missing_domains), len(cfg.domains)
-        if not st.missing_domains:
-            self.r_domains.set(True, f"{n}/{total} 已生效")
+        if not st.missing_domains or not cfg.enabled:
+            self.r_domains.set(True if not st.missing_domains else None, f"{n}/{total}")
         else:
             more = "…" if len(st.missing_domains) > 4 else ""
-            self.r_domains.set(bad, f"{n}/{total} 已生效，缺：{', '.join(st.missing_domains[:4])}{more}")
+            self.r_domains.set(bad, f"{n}/{total} · 缺 {', '.join(st.missing_domains[:4])}{more}")
         dr = st.dns_default_route
         if dr is None:
             self.r_dns.set(None, "未知")
         elif dr and not st.wired.connected:
-            self.r_dns.set(True, "由 WiFi 解析（有线未连接）")
+            self.r_dns.set(True, "WiFi（有线未连接）")
         elif dr:
-            self.r_dns.set(None, "有线和 WiFi 都会解析，可能得到假 IP")
+            self.r_dns.set(None, "有线和 WiFi，可能得到假 IP" if cfg.enabled else "有线和 WiFi")
         elif st.wired.connected:
-            self.r_dns.set(True, "由有线解析")
+            self.r_dns.set(True, "有线")
         else:
             self.r_dns.set(False, "无法解析（有线未连接）")
 
-        self.sw_enable.setChecked(st.applied)
-        self.sw_dns.setChecked(st.wired_catchall)
+        # 开关表示用户的选择；暂时失效（WiFi 重连、拔掉网线）由顶部概要和网络卡片显示
+        self.sw_enable.setChecked(cfg.enabled or st.applied)
+        self.sw_dns.setChecked(cfg.dns_exclusive or st.wired_catchall)
         self._update_sensitivity()
         self._update_summary()
         self._maintain()
 
     def _update_sensitivity(self):
         st, idle = self.st, not self._busy
+        for section in (self.net_section, self.diag_section):
+            section.setVisible(self.cfg.configured)  # 未配置时没有内容可看，由顶部按钮引导去设置
         self.settings_btn.setEnabled(idle and (st is not None or not self.cfg.configured))
         self.hero.button.setEnabled(idle)
         self.test_btn.setEnabled(st is not None)
@@ -639,7 +639,9 @@ class Window(QMainWindow):
                     continue
                 ip, link, dev, gw = r
                 fake = net.in_cidr(ip, cfg.fakeip_cidr)
-                text = f"{ip}{'（假 IP）' if fake else ''} · 解析：{link or '?'} · 出口：{dev} via {gw}"
+                text = f"{ip}{'（假 IP）→ ' if fake else ' → '}{dev} via {gw}"
+                if link and link != dev:  # 解析和出口不在同一块网卡时才值得指出
+                    text += f" · 由 {link} 解析"
                 if listed:
                     ok = fake and dev == cfg.wifi_device
                 elif st and st.wired.connected:

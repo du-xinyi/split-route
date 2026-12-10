@@ -4,7 +4,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/screenshot-dark.png">
-  <img src="assets/screenshots/screenshot-light.png" alt="分流路由窗口：分流已生效，状态明细和诊断结果均正常" width="480">
+  <img src="assets/screenshots/screenshot-light.png" alt="分流路由窗口：分流已生效，网络状态和诊断结果均正常" width="480">
 </picture>
 
 ## 适用场景
@@ -52,10 +52,10 @@ cd split-route
 
 ## 首次配置
 
-1. 点击「状态明细」右侧的「网络设置」（未配置时窗口顶部的提示里也有这个按钮），选择分流用的 WiFi 网卡和有线网卡，填写允许分流的 WiFi 连接名称（可以填多个）。可以用 `nmcli device status` 核对网卡和连接名称。
+1. 点击「网络」右侧的「设置」（未配置时窗口顶部的提示里有「网络设置」按钮），选择分流用的 WiFi 网卡和有线网卡，填写允许分流的 WiFi 连接名称（可以填多个）。可以用 `nmcli device status` 核对网卡和连接名称。
 2. 填写 WiFi 网关的 IPv4 地址和代理使用的假 IP 网段。假 IP 网段预填 `198.18.0.0/15`，请按网关的实际配置修改。
 3. 保存后检查「分流域名」列表，确认无误再打开分流开关。首次保存网络设置时，分流保持关闭。
-4. 在「诊断」中点击「测试」：列表内的测试域名应当得到假 IP，出口为 WiFi；列表外的测试域名应当从有线出去。
+4. 在「诊断」中点击「测试」：上面一个是列表内的测试域名，应当得到假 IP、从 WiFi 出去；下面一个是列表外的，应当从有线出去。
 
 ## 分流域名
 

@@ -79,7 +79,7 @@ QStatusBar::item { border: none; }
 #mark[level="idle"], #heroMark[level="idle"] { color: %(idle)s; }
 #sep { background: %(sep)s; border: none; }
 #sectionTitle { font-weight: 600; font-size: 14px; }
-#sectionDesc, #rowSub, #rowKey { color: %(sub)s; }
+#rowSub, #rowKey { color: %(sub)s; }
 #rowTitle { font-size: 14px; }
 #rowValue { font-family: %(mono_family)s; }
 #rowSub:disabled, #rowTitle:disabled { color: %(disabled)s; }

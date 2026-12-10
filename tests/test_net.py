@@ -12,6 +12,15 @@ class CommandEnvTest(unittest.TestCase):
         self.assertNotIn("LANGUAGE", env)
 
 
+class StateTextTest(unittest.TestCase):
+    def test_translates_nm_state_codes(self):
+        self.assertEqual(net.state_text(net.DeviceInfo("eth0", 20, "unavailable"), wired=True), "未插网线")
+        self.assertEqual(net.state_text(net.DeviceInfo("wlan0", 20, "unavailable")), "不可用")
+        self.assertEqual(net.state_text(net.DeviceInfo("wlan0", 30, "disconnected")), "未连接")
+        self.assertEqual(net.state_text(net.DeviceInfo("wlan0", 70, "connecting (getting IP configuration)")), "正在连接")
+        self.assertEqual(net.state_text(net.DeviceInfo("wlan9")), "不存在")
+
+
 class ParseTest(unittest.TestCase):
     def test_parse_kv(self):
         kv = net.parse_kv("GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:MyWiFi\n"
