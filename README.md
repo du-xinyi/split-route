@@ -38,7 +38,7 @@
 
 ## 安装
 
-目前需要从源码打包，需要先安装 [uv](https://docs.astral.sh/uv/)：
+目前需要从源码打包。构建前先安装 [uv](https://docs.astral.sh/uv/) 和 `libxcb-cursor0`（Qt 6.5 起 xcb 平台插件依赖它；Ubuntu/Debian：`sudo apt install libxcb-cursor0`）：
 
 ```sh
 git clone https://github.com/du-xinyi/split-route.git
@@ -46,7 +46,7 @@ cd split-route
 ./build.sh --install    # 打包并安装到 ~/.local/bin/split-route，同时添加到应用菜单
 ```
 
-打包出的 `dist/split-route` 是单文件可执行程序，自带 Python 和 Qt，运行时不需要 Python 环境。它需要系统的 glibc 不低于构建机（Ubuntu 24.04 构建时为 2.39），以及 `libxcb-cursor0`（Qt 的 xcb 平台插件需要）。
+打包出的 `dist/split-route` 是单文件可执行程序，自带 Python 和 Qt，运行时不需要 Python 环境。`libxcb-cursor0` 也打进了包里，运行的机器不必另装。它需要系统的 glibc 不低于构建机（Ubuntu 24.04 构建时为 2.39）。
 
 卸载：`./build.sh --uninstall`。配置文件会保留。
 
@@ -105,6 +105,7 @@ uv run python -m unittest -v   # 运行测试
 ./build.sh                     # 只打包，产物在 dist/split-route
 ```
 
+- 直接从源码运行同样需要系统装有 `libxcb-cursor0`。缺少它时，X11 桌面上程序会提示安装后退出；Wayland 桌面上改用 Wayland 显示。
 - 界面使用 PySide6（Qt Widgets，Fusion 风格）。PyInstaller 配置在 `split-route.spec`。
 - 开发和打包用的 Python 由 `.python-version` 固定为 3.12，`pyproject.toml` 要求 `>=3.10`。
 - 代码结构：`split_route/net.py` 封装 `nmcli`、`ip`、`resolvectl`；`config.py` 读写配置；`summary.py` 把状态归纳成顶部提示；`app.py`、`network_settings.py` 和 `theme.py` 是界面。

@@ -1,6 +1,8 @@
 """PySide6（Qt）界面。"""
 
+import ctypes
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -603,8 +605,35 @@ def _instance_socket() -> str:
     return os.path.join(base, f"split-route-{os.getuid()}.sock")
 
 
+XCB_CURSOR_LIB = "libxcb-cursor.so.0"  # 不直接写进 CDLL()，免得 PyInstaller 按字面量去收集它
+XCB_CURSOR_HINT = "缺少 libxcb-cursor0，无法打开窗口。请先安装：sudo apt install libxcb-cursor0"
+
+
+def _choose_platform() -> bool:
+    """Qt 6.5 起 xcb 平台插件依赖 libxcb-cursor，缺少时 Qt 会直接中止（核心转储）。
+    提前检查：Wayland 会话改用 wayland 插件；纯 X11 会话给出可读的说明，返回 False。"""
+    if os.environ.get("QT_QPA_PLATFORM") or not os.environ.get("DISPLAY"):
+        return True
+    try:
+        ctypes.CDLL(XCB_CURSOR_LIB)  # 打包后的程序自带这个库
+        return True
+    except OSError:
+        pass
+    if os.environ.get("WAYLAND_DISPLAY"):
+        os.environ["QT_QPA_PLATFORM"] = "wayland"
+        return True
+    print(f"错误：{XCB_CURSOR_HINT}", file=sys.stderr)
+    try:  # 从应用菜单启动时看不到终端输出，用桌面通知告诉用户
+        subprocess.run(["notify-send", "-i", "dialog-error", TITLE, XCB_CURSOR_HINT], timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return False
+
+
 def main():
     global _bridge
+    if not _choose_platform():
+        return 1
     QApplication.setApplicationName("split-route")
     QApplication.setDesktopFileName(APP_ID)
     app = QApplication(sys.argv)

@@ -13,6 +13,10 @@ a = Analysis(
     ],
     excludes=["tkinter"],
 )
+# Qt 6.5 起 xcb 平台插件依赖 libxcb-cursor。构建机没有它，就打不进包，
+# 打出的程序在同样缺它的系统上会直接中止，所以宁可现在停下。
+if not any(name.startswith("libxcb-cursor.so") for name, *_ in a.binaries):
+    raise SystemExit("错误：构建机缺少 libxcb-cursor0，请先安装：sudo apt install libxcb-cursor0")
 pyz = PYZ(a.pure)
 
 exe = EXE(
