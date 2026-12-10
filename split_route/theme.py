@@ -65,11 +65,6 @@ def load_fonts(app) -> None:
         fonts["mono_family"] = ", ".join(f'"{f}"' for f in (families["mono"], families.get("ui")) if f)
 
 _STYLE = """
-QToolBar { background: %(page)s; border: none; spacing: 4px; padding: 6px 12px 2px 12px; }
-QToolBar QToolButton { background: transparent; border: none; border-radius: 6px; padding: 5px 10px; }
-QToolBar QToolButton:hover { background: %(button)s; }
-QToolBar QToolButton:pressed { background: %(button_hover)s; }
-QToolBar QToolButton:disabled { color: %(disabled)s; }
 QStatusBar { background: %(page)s; color: %(sub)s; }
 QStatusBar::item { border: none; }
 #page { background: %(page)s; }

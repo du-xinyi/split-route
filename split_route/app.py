@@ -14,7 +14,7 @@ from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QAbstractButton, QApplication, QFrame, QHBoxLayout, QLabel, QMainWindow, QMenu, QPlainTextEdit,
-    QPushButton, QScrollArea, QSystemTrayIcon, QToolBar, QVBoxLayout, QWidget,
+    QPushButton, QScrollArea, QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
 from . import config as cfgmod
@@ -159,8 +159,9 @@ class Hero(QFrame):
 
 
 class GrowingText(QPlainTextEdit):
-    """高度随行数变化的文本框。自己不出现纵向滚动条，滚动交给外层页面。"""
+    """高度随行数变化的文本框，最高 MAX_LINES 行。没超出时滚轮交给外层页面，超出后在框内滚动。"""
     MIN_LINES = 6
+    MAX_LINES = 12
 
     def __init__(self, text=""):
         super().__init__(text)
@@ -169,8 +170,12 @@ class GrowingText(QPlainTextEdit):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.blockCountChanged.connect(self._fit)
 
+    def _overflow(self) -> bool:
+        return self.blockCount() > self.MAX_LINES
+
     def _fit(self, *_):
-        lines = max(self.blockCount(), self.MIN_LINES)
+        lines = min(max(self.blockCount(), self.MIN_LINES), self.MAX_LINES)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded if self._overflow() else Qt.ScrollBarAlwaysOff)
         chrome = 2 * (self.frameWidth() + self.document().documentMargin())
         self.setFixedHeight(int(lines * self.fontMetrics().lineSpacing() + chrome) + 6)
 
@@ -179,7 +184,10 @@ class GrowingText(QPlainTextEdit):
         self._fit()  # 字体在套用样式后才确定
 
     def wheelEvent(self, event):
-        event.ignore()  # 让外层页面滚动
+        if self._overflow():
+            super().wheelEvent(event)
+        else:
+            event.ignore()  # 让外层页面滚动
 
 
 def _sni_host_ready() -> bool:
@@ -212,14 +220,10 @@ class Window(QMainWindow):
         self._quitting = False
         self._last_auto = 0.0
 
-        bar = QToolBar(movable=False, floatable=False)
-        bar.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        refresh = bar.addAction("刷新")
-        refresh.setShortcut(QKeySequence.Refresh)
-        refresh.triggered.connect(self.refresh)
-        self.settings_action = bar.addAction("网络设置")
-        self.settings_action.triggered.connect(self.edit_network)
-        self.addToolBar(bar)
+        refresh_action = QAction("刷新", self)  # 状态每 5 秒自动刷新，F5 立即刷新
+        refresh_action.setShortcut(QKeySequence.Refresh)
+        refresh_action.triggered.connect(self.refresh)
+        self.addAction(refresh_action)
         quit_action = QAction("退出", self)
         quit_action.setShortcut(QKeySequence.Quit)
         quit_action.triggered.connect(self.quit)
@@ -230,7 +234,7 @@ class Window(QMainWindow):
 
         self.page = QWidget(objectName="page")
         self.lay = QVBoxLayout(self.page)
-        self.lay.setContentsMargins(20, 8, 20, 20)
+        self.lay.setContentsMargins(20, 18, 20, 20)
         self.lay.setSpacing(18)
         self.hero = Hero()
         self.hero.button.clicked.connect(self.on_hero_action)
@@ -318,7 +322,9 @@ class Window(QMainWindow):
             self.sw_boot, mark=False))
 
     def _build_status(self):
-        body = self._section("状态明细")
+        self.settings_btn = QPushButton("网络设置")
+        self.settings_btn.clicked.connect(self.edit_network)
+        body = self._section("状态明细", button=self.settings_btn)
         self.r_wifi = self._add(body, Row("WiFi", compact=True))
         self.r_wired = self._add(body, Row("有线", compact=True))
         self.r_default = self._add(body, Row("默认出口", compact=True))
@@ -412,7 +418,7 @@ class Window(QMainWindow):
         self.hide()
         if not self._tray_hinted:
             self._tray_hinted = True
-            self.tray.showMessage(TITLE, "仍在后台运行并保持分流。从托盘图标可以重新打开或退出。",
+            self.tray.showMessage(TITLE, "仍在后台运行并保持分流。从托盘图标可以重新打开或退出",
                                   QSystemTrayIcon.Information, 6000)
 
     def _follow_cursor(self):
@@ -488,7 +494,7 @@ class Window(QMainWindow):
 
     def _update_sensitivity(self):
         st, idle = self.st, not self._busy
-        self.settings_action.setEnabled(idle and (st is not None or not self.cfg.configured))
+        self.settings_btn.setEnabled(idle and (st is not None or not self.cfg.configured))
         self.hero.button.setEnabled(idle)
         self.test_btn.setEnabled(st is not None)
         self.row_enable.setEnabled(idle and st is not None and (st.on_split_wifi or st.applied))

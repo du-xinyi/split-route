@@ -85,7 +85,7 @@ class NetworkSettings(QDialog):
         if active:
             for widget in (self.wifi, self.wired, self.connections, self.gateway, self.cidr):
                 widget.setEnabled(False)
-            self.show_error("当前分流已生效，关闭「启用域名分流」后即可修改网络设置。")
+            self.show_error("当前分流已生效，关闭「启用域名分流」后即可修改网络设置")
             save.setEnabled(False)
             buttons.button(QDialogButtonBox.Cancel).setText("关闭")
 
@@ -110,13 +110,13 @@ class NetworkSettings(QDialog):
         wired = self.wired.currentText().strip()
         names = [s.strip() for s in self.connections.toPlainText().splitlines() if s.strip()]
         if not wifi or not wired or wifi == wired or not names:
-            self.show_error("请选择两块不同的网卡，并填写分流 WiFi 的连接名称。")
+            self.show_error("请选择两块不同的网卡，并填写分流 WiFi 的连接名称")
             return
         try:
             gateway = IPv4Address(self.gateway.text().strip())
             cidr = IPv4Network(self.cidr.text().strip())
         except ValueError:
-            self.show_error("请填写有效的 IPv4 网关和网络前缀（例如 198.18.0.0/15）。")
+            self.show_error("请填写有效的 IPv4 网关和网络前缀（例如 198.18.0.0/15）")
             return
         self.cfg = replace(self.cfg, wifi_device=wifi, wired_device=wired,
                            wifi_connections=names, gateway=str(gateway), fakeip_cidr=str(cidr))

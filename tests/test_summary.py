@@ -26,7 +26,7 @@ class SummaryTest(unittest.TestCase):
     def test_applied(self):
         s = summarize(Config(**CFG, enabled=True), status())
         self.check(s, True, "分流已生效")
-        self.assertEqual(s.text, "2 个域名经 MyWiFi 转发，其余流量走 enp4s0。")
+        self.assertEqual(s.text, "2 个域名经 MyWiFi 转发，其余流量走 enp4s0")
 
     def test_lost_after_reconnect_offers_reapply(self):
         st = status(route_ok=False, dns_default_route=True)
