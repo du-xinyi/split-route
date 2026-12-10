@@ -9,6 +9,7 @@ import threading
 import time
 
 from PySide6.QtCore import QObject, QRectF, QSize, Qt, QTimer, Signal, Slot
+from PySide6.QtDBus import QDBusConnection, QDBusInterface
 from PySide6.QtGui import QAction, QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
@@ -17,14 +18,15 @@ from PySide6.QtWidgets import (
 )
 
 from . import config as cfgmod
-from . import net, theme
+from . import autostart, net, theme
 from .network_settings import NetworkSettings
 from .summary import REAPPLY, SETTINGS, summarize
 
-APP_ID = "local.SplitRoute"
+APP_ID = autostart.DESKTOP_ID
 TITLE = "分流路由"
 REFRESH_MS = 5000
 AUTO_COOLDOWN = 20  # 自动保持两次动作之间的最小间隔（秒）
+TRAY_WAIT = 30  # 开机自启时最多等托盘就绪多久（秒）
 
 MARKS = {True: "✔", False: "⚠", None: "•"}
 ACTION_LABELS = {SETTINGS: "网络设置", REAPPLY: "重新应用"}
@@ -180,8 +182,23 @@ class GrowingText(QPlainTextEdit):
         event.ignore()  # 让外层页面滚动
 
 
+def _sni_host_ready() -> bool:
+    """DBus 托盘（StatusNotifier）的宿主是否已经就绪，例如 GNOME 的 AppIndicator 扩展。"""
+    bus = QDBusConnection.sessionBus()
+    if not bus.isConnected():
+        return False
+    props = QDBusInterface("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                           "org.freedesktop.DBus.Properties", bus)
+    if not props.isValid():
+        return False
+    args = props.call("Get", "org.kde.StatusNotifierWatcher", "IsStatusNotifierHostRegistered").arguments()
+    value = args[0] if args else False
+    return bool(value.variant() if hasattr(value, "variant") else value)
+
+
 class Window(QMainWindow):
-    def __init__(self):
+    def __init__(self, hidden=False):
+        """hidden：开机自启，收在托盘里，不显示窗口。"""
         super().__init__()
         self.setWindowTitle(TITLE)
         self.setWindowIcon(theme.app_icon(True))
@@ -229,7 +246,13 @@ class Window(QMainWindow):
         self.scroll.setWidget(self.page)
         self.setCentralWidget(self.scroll)
 
-        self._build_tray()
+        self.tray = None
+        self._tray_shown = None  # 托盘上已显示的 (level, title)
+        self._tray_hinted = False
+        if hidden:
+            self._wait_for_tray()
+        else:
+            self._build_tray()
         self._update_sensitivity()
         self._update_summary()
         self.refresh()
@@ -288,6 +311,11 @@ class Window(QMainWindow):
         self._add(body, Row(
             "自动保持", "程序运行时：WiFi 重连后重新应用；插拔网线时自动切换 WiFi 默认 DNS",
             self.sw_auto, mark=False))
+        self.sw_boot = Switch(autostart.is_enabled())
+        self.sw_boot.clicked.connect(self.on_boot_clicked)
+        self._add(body, Row(
+            "开机自动启动", "登录后在后台启动并收进托盘，配合自动保持重新应用分流",
+            self.sw_boot, mark=False))
 
     def _build_status(self):
         body = self._section("状态明细")
@@ -320,9 +348,6 @@ class Window(QMainWindow):
 
     def _build_tray(self):
         """有系统托盘时，关闭窗口只是收进托盘，程序继续运行并保持分流。"""
-        self.tray = None
-        self._tray_shown = None  # 托盘上已显示的 (level, title)
-        self._tray_hinted = False
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         self._tray_menu = menu = QMenu()
@@ -336,6 +361,26 @@ class Window(QMainWindow):
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.show()
         QApplication.setQuitOnLastWindowClosed(False)
+
+    def _wait_for_tray(self):
+        """开机自启时托盘可能比程序晚就绪。Qt 只检测一次 DBus 托盘并缓存结果，
+        所以先等托盘宿主出现再建托盘；等不到就显示窗口，免得程序在后台运行却没有任何入口。"""
+        deadline = time.monotonic() + TRAY_WAIT
+
+        def poll():
+            if not (_sni_host_ready() or time.monotonic() >= deadline):
+                return
+            timer.stop()
+            self._build_tray()
+            if self.tray is None:
+                self.show_window()
+            else:
+                self._update_summary()
+
+        timer = QTimer(self, interval=1000)
+        timer.timeout.connect(poll)
+        timer.start()
+        poll()
 
     # ---------- 窗口与托盘 ----------
 
@@ -382,6 +427,7 @@ class Window(QMainWindow):
 
     @Slot()
     def refresh(self):
+        self.sw_boot.setChecked(autostart.is_enabled())  # 可能在桌面的“启动应用程序”里被改过
         if not self.cfg.configured:
             self._update_sensitivity()
             self._update_summary()
@@ -535,6 +581,13 @@ class Window(QMainWindow):
         self._last_auto = 0.0
         self.refresh()
 
+    def on_boot_clicked(self, on):
+        try:
+            autostart.set_enabled(on)
+        except OSError as e:
+            self.toast(f"设置开机自动启动失败：{e}")
+        self.sw_boot.setChecked(autostart.is_enabled())
+
     def on_hero_action(self):
         action, cfg = self._summary.action, self.cfg
         if action == SETTINGS:
@@ -654,7 +707,8 @@ def main():
     theme.load_fonts(app)
     theme.follow_system(app)
     _bridge = Bridge()
-    win = Window()
+    hidden = autostart.HIDDEN_ARG in sys.argv[1:]
+    win = Window(hidden)
 
     def on_second_instance():
         server.nextPendingConnection().deleteLater()
@@ -662,5 +716,6 @@ def main():
 
     server.newConnection.connect(on_second_instance)
     app.commitDataRequest.connect(win.prepare_quit)
-    win.show()
+    if not hidden:
+        win.show()
     return app.exec()

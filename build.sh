@@ -11,11 +11,12 @@ APP=split-route
 BIN="$HOME/.local/bin/$APP"
 DESKTOP="$HOME/.local/share/applications/local.SplitRoute.desktop"
 ICON="$HOME/.local/share/icons/hicolor/scalable/apps/local.SplitRoute.svg"
+AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/local.SplitRoute.desktop"  # 界面里的“开机自动启动”
 
 case "${1:-}" in
     "" | --install) ;;
     --uninstall)
-        rm -f "$BIN" "$DESKTOP" "$ICON"
+        rm -f "$BIN" "$DESKTOP" "$ICON" "$AUTOSTART"
         update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
         echo "已卸载（配置保留在 ~/.config/$APP）"
         exit 0
