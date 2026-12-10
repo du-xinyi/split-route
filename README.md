@@ -97,6 +97,25 @@ GitHub、npm、jsDelivr 等是许多程序共用的服务，加入列表后，�
 - 只对使用系统 DNS 的程序生效。自带 DNS 的程序不受影响，例如开启了安全 DNS（DoH）的浏览器。
 - 没有开机自启动。重启后需要打开一次程序，自动保持才会重新应用分流。
 
+## 常见问题
+
+### 列表里的域名经常超时，列表外的正常
+
+列表域名的 DNS 查询和流量都经过 WiFi，WiFi 链路一丢包，这些域名就会时快时慢、经常超时。先测一下到 WiFi 网关的丢包：
+
+```sh
+ping -c 50 <WiFi 网关>
+```
+
+有明显丢包，就是无线链路的问题，与分流设置无关，可以检查信号、信道和网卡驱动。
+
+已知的一例：MediaTek MT7925 网卡（驱动 `mt7925e`）开着 PCIe ASPM 时，丢包可达 30% 以上。关闭 WiFi 省电无效，关闭 ASPM 后丢包降为 0：
+
+```sh
+echo "options mt7925e disable_aspm=1" | sudo tee /etc/modprobe.d/mt7925e.conf
+sudo modprobe -r mt7925e && sudo modprobe mt7925e   # 立即生效，WiFi 会断开十几秒
+```
+
 ## 开发
 
 ```sh
