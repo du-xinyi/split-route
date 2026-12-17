@@ -19,6 +19,20 @@ class AutostartTest(unittest.TestCase):
             self.assertFalse(path.exists())
             autostart.set_enabled(False, path)  # 已经关闭时不报错
 
+    def test_refresh_follows_this_copy(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "a.desktop"
+            self.assertFalse(autostart.refresh(path))  # 没开启时不创建
+            self.assertFalse(path.exists())
+            with mock.patch.object(autostart, "command", return_value=["/old/split-route"]):
+                autostart.set_enabled(True, path)
+            with mock.patch.object(autostart, "command", return_value=["/new/split-route"]):
+                self.assertTrue(autostart.refresh(path))
+                self.assertIn("Exec=/new/split-route --hidden\n", path.read_text())
+                self.assertFalse(autostart.refresh(path))
+            path.write_text("[Desktop Entry]\nExec=/old/split-route\nHidden=true\n")
+            self.assertFalse(autostart.refresh(path))  # 在桌面设置里关掉的不动
+
     def test_disabled_in_desktop_settings(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "a.desktop"

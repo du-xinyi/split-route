@@ -29,14 +29,18 @@ def _quote(arg: str) -> str:
     return f'"{escaped}"'
 
 
+def exec_line(args: list) -> str:
+    """桌面项 Exec 的值。"""
+    return " ".join(_quote(a) for a in args).replace("%", "%%")
+
+
 def desktop_entry(cmd: list) -> str:
-    exec_line = " ".join(_quote(a) for a in [*cmd, HIDDEN_ARG]).replace("%", "%%")
     return "\n".join([
         "[Desktop Entry]",
         "Type=Application",
         "Name=分流路由",
         "Comment=登录后在后台启动，保持 WiFi 分流",
-        f"Exec={exec_line}",
+        f"Exec={exec_line([*cmd, HIDDEN_ARG])}",
         f"Icon={DESKTOP_ID}",
         "Terminal=false",
         "X-GNOME-Autostart-enabled=true",
@@ -61,3 +65,16 @@ def set_enabled(on: bool, path: Path = AUTOSTART_PATH) -> None:
         tmp.replace(path)
     else:
         path.unlink(missing_ok=True)
+
+
+def refresh(path: Path = AUTOSTART_PATH) -> bool:
+    """已开启时让桌面项指向当前这份程序，程序换了位置也能开机启动。返回是否有改动。"""
+    if not is_enabled(path):
+        return False
+    try:
+        if path.read_text(encoding="utf-8") == desktop_entry(command()):
+            return False
+    except (OSError, UnicodeDecodeError):
+        pass
+    set_enabled(True, path)
+    return True

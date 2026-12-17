@@ -9,8 +9,9 @@ cd "$(dirname -- "${BASH_SOURCE[0]}")"
 
 APP=split-route
 BIN="$HOME/.local/bin/$APP"
-DESKTOP="$HOME/.local/share/applications/local.SplitRoute.desktop"
-ICON="$HOME/.local/share/icons/hicolor/scalable/apps/local.SplitRoute.svg"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}"
+DESKTOP="$DATA/applications/local.SplitRoute.desktop"  # 这两个由程序自己登记，见 split_route/desktop.py
+ICON="$DATA/icons/hicolor/scalable/apps/local.SplitRoute.svg"
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/local.SplitRoute.desktop"  # 界面里的“开机自动启动”
 
 case "${1:-}" in
@@ -41,21 +42,10 @@ LC_ALL=C.UTF-8 uv run --group build python -m PyInstaller --noconfirm --clean --
 echo "已生成：dist/$APP（$(du -h "dist/$APP" | cut -f1)）"
 
 if [ "${1:-}" = "--install" ]; then
-    mkdir -p "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$(dirname "$ICON")"
+    mkdir -p "$(dirname "$BIN")"
     install -m 755 "dist/$APP" "$BIN"
-    install -m 644 assets/icon.svg "$ICON"  # 与窗口、托盘用的是同一个图标
-    cat > "$DESKTOP" <<EOF
-[Desktop Entry]
-Type=Application
-Name=分流路由
-Comment=配置 WiFi 分流并查看域名的网络出口
-Exec=$BIN
-Icon=local.SplitRoute
-Terminal=false
-Categories=Network;Utility;
-StartupWMClass=local.SplitRoute
-EOF
-    update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
+    # 菜单条目、图标和文件管理器里的图标由程序自己登记；以后每次启动还会再登记一次
+    "$BIN" --install >/dev/null
     echo "已安装：$BIN"
     echo "应用菜单：$DESKTOP"
     echo "图标：$ICON"

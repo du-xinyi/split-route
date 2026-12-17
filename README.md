@@ -48,7 +48,9 @@ cd split-route
 
 打包出的 `dist/split-route` 是单文件可执行程序，自带 Python 和 Qt，运行时不需要 Python 环境。`libxcb-cursor0` 也打进了包里，运行的机器不必另装。它需要系统的 glibc 不低于构建机（Ubuntu 24.04 构建时为 2.39）。
 
-卸载：`./build.sh --uninstall`，开机自动启动项会一并删除，配置文件会保留。
+应用菜单里的条目和图标由程序自己登记（`~/.local/share/applications/local.SplitRoute.desktop` 和 `~/.local/share/icons/hicolor/scalable/apps/local.SplitRoute.svg`），文件管理器里的可执行文件也会显示同一个图标。打包后的程序每次启动都会检查一遍：内容没变就不改；程序换了位置，菜单条目和开机自动启动项会跟着指向它；拷到别的电脑上，第一次启动就有图标。也可以运行 `split-route --install` 只登记、不启动。
+
+卸载：`./build.sh --uninstall`，开机自动启动项会一并删除，配置文件会保留。卸载后如果又运行了别处的一份打包程序（比如 `dist/split-route`），它会重新登记菜单条目。
 
 ## 首次配置
 

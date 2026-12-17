@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import config as cfgmod
-from . import autostart, net, theme
+from . import autostart, desktop, net, theme
 from .network_settings import NetworkSettings
 from .summary import REAPPLY, SETTINGS, summarize
 
@@ -722,8 +722,37 @@ def _quit_on_signals(win) -> None:
     win._signal_wakeup = (rsock, wsock, notifier)  # 保持引用
 
 
+def _install_cli() -> int:
+    """split-route --install：把当前这份程序登记到应用菜单，然后退出。"""
+    try:
+        desktop.install()
+    except OSError as e:
+        print(f"错误：登记应用菜单失败：{e}", file=sys.stderr)
+        return 1
+    print(f"应用菜单：{desktop.DESKTOP_PATH}")
+    print(f"图标：{desktop.ICON_PATH}")
+    print(f"程序：{autostart.command()[0]}")
+    return 0
+
+
+def _register() -> None:
+    """打包后的程序每次启动都登记一次菜单条目和图标（见 desktop.py），
+    开机自动启动项也跟着指向这份程序。失败不影响使用。"""
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        changed = desktop.install()
+        changed = autostart.refresh() or changed
+    except OSError:
+        return
+    if changed:
+        time.sleep(1.0)  # 让桌面先认出新条目，再开窗口，Dock 上才是这个图标
+
+
 def main():
     global _bridge
+    if "--install" in sys.argv[1:]:
+        return _install_cli()
     if not _choose_platform():
         return 1
     QApplication.setApplicationName("split-route")
@@ -740,6 +769,7 @@ def main():
     QLocalServer.removeServer(path)  # 清掉上次异常退出留下的套接字
     server = QLocalServer(app)
     server.listen(path)
+    _register()
 
     app.setStyle("Fusion")
     app.setWindowIcon(theme.app_icon(True))
