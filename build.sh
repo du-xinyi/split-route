@@ -40,6 +40,8 @@ echo "正在打包 $APP……"
 LC_ALL=C.UTF-8 uv run --group build python -m PyInstaller --noconfirm --clean --log-level WARN \
     --distpath dist --workpath build "$APP.spec"
 echo "已生成：dist/$APP（$(du -h "dist/$APP" | cut -f1)）"
+# 文件管理器里给打包出的程序也显示应用图标（GIO 元数据按路径存在本机，不改应用菜单）
+gio set -t string "dist/$APP" metadata::custom-icon "file://$PWD/assets/icon.svg" 2>/dev/null || true
 
 if [ "${1:-}" = "--install" ]; then
     mkdir -p "$(dirname "$BIN")"
