@@ -61,14 +61,16 @@ cd split-route
 
 ## 分流域名
 
-默认列表有 58 个域名，包括：
+默认列表有 59 个域名，包括：
 
 - Claude、ChatGPT 和 Codex 的服务、登录验证、内容分发和遥测域名；
 - 它们的插件和更新用到的 GitHub、npm 注册表、jsDelivr 等；
 - Hugging Face Hub、模型和数据集下载（`huggingface.co`、`hf.co`），以及 Spaces 应用（`hf.space`）；
 - Google、YouTube 和 X。
 
-GitHub、npm、jsDelivr 等是许多程序共用的服务，加入列表后，所有程序对它们的访问都会被分流。可以在「分流域名」里增删条目，每行一个。分流打开时，保存后立即生效。
+Persona 身份验证、GitHub、npm、jsDelivr 等是许多程序共用的服务，加入列表后，所有程序对它们的访问都会被分流。
+
+升级会保留已保存的域名列表。可以在「分流域名」里增删条目，每行一个。例如，添加 `withpersona.com` 即可覆盖 Persona 及其子域名。分流打开时，保存后立即生效。
 
 ## 日常使用
 

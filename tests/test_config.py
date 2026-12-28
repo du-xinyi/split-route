@@ -14,6 +14,9 @@ class ConfigTest(unittest.TestCase):
         self.assertFalse(cfg.enabled)
         self.assertEqual(cfg.wifi_connections, [])
 
+    def test_default_domains_include_persona(self):
+        self.assertIn("withpersona.com", Config().domains)
+
     def test_existing_profile_survives_save(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "config.json"
@@ -24,6 +27,7 @@ class ConfigTest(unittest.TestCase):
             }))
             cfg = load(path)
             self.assertTrue(cfg.configured)
+            self.assertEqual(cfg.domains, ["example.com"])
             self.assertEqual(cfg.wifi_connections, ["Office", "Lab: WiFi"])
             self.assertTrue(cfg.enabled)
             save(cfg, path)

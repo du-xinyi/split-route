@@ -9,7 +9,7 @@ CONFIG_PATH = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) /
 
 DEFAULT_DOMAINS = [
     "anthropic.com", "claude.ai", "claude.com", "claude.app", "claudeusercontent.com", "claudemcpcontent.com",
-    "hcaptcha.com", "http-intake.logs.us5.datadoghq.com", "browser-intake-us5-datadoghq.com",
+    "hcaptcha.com", "withpersona.com", "http-intake.logs.us5.datadoghq.com", "browser-intake-us5-datadoghq.com",
     "o1158394.ingest.us.sentry.io",
     "openai.com", "api.openai.org", "chatgpt.com", "oaistatic.com", "oaiusercontent.com",
     "oaistatsig.com", "cdn.openaimerge.com", "challenges.cloudflare.com",
